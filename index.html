@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能投资分析助理 - Ultra Pink</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS for Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+        .pink-gradient { background: linear-gradient(135deg, #ec4899 0%, #be185d 100%); }
+        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #f9a8d4; border-radius: 10px; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-pink-50/30 text-slate-800 min-h-screen">
+
+    <div id="app" class="max-w-7xl mx-auto p-4 md:p-8">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row items-center justify-between mb-10 gap-6">
+            <div class="flex items-center gap-5">
+                <div class="w-16 h-16 pink-gradient rounded-3xl shadow-xl shadow-pink-200 flex items-center justify-center text-white">
+                    <i data-lucide="trending-up" class="w-10 h-10"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-black text-slate-800 tracking-tighter italic uppercase">
+                        AI INVEST <span class="text-pink-600">Ultra</span>
+                    </h1>
+                    <p class="text-pink-400 font-bold text-xs uppercase tracking-widest">专业级粉色系全可视化分析引擎</p>
+                </div>
+            </div>
+
+            <div class="flex items-center">
+                <label class="flex items-center gap-3 bg-white px-8 py-4 rounded-3xl border-2 border-pink-100 shadow-sm cursor-pointer hover:border-pink-500 transition-all active:scale-95 group">
+                    <i data-lucide="upload" class="text-pink-500 group-hover:rotate-12 transition-transform"></i>
+                    <span id="fileNameDisplay" class="text-sm font-black text-slate-600">上传 NotebookLM 资料</span>
+                    <input type="file" id="fileInput" class="hidden" accept=".txt,.md">
+                </label>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Sidebar -->
+            <aside class="lg:col-span-3">
+                <div class="bg-white p-6 rounded-[40px] shadow-sm border border-pink-100 sticky top-10">
+                    <h2 class="text-[10px] font-black text-pink-300 uppercase tracking-widest mb-8 px-4">分析矩阵维度</h2>
+                    <div class="space-y-4" id="navButtons">
+                        <!-- Buttons will be rendered here -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <section class="lg:col-span-9 space-y-6" id="mainContent">
+                <div id="placeholder" class="h-[600px] bg-white rounded-[50px] border-4 border-dashed border-pink-100 flex flex-col items-center justify-center text-center p-12">
+                    <div class="w-32 h-32 bg-pink-50 rounded-full flex items-center justify-center mb-10">
+                        <i data-lucide="file-text" class="w-16 h-16 text-pink-200"></i>
+                    </div>
+                    <h3 class="text-2xl font-black text-slate-400 italic">待命中，请先上传公司资料</h3>
+                    <p class="text-pink-300 text-sm mt-4 font-bold tracking-widest uppercase">支持 Excel 原生图表数据 & Word 图文导出</p>
+                </div>
+
+                <div id="loading" class="hidden bg-white h-[600px] rounded-[50px] flex flex-col items-center justify-center text-center p-10">
+                    <div class="w-24 h-24 border-8 border-pink-100 border-t-pink-600 rounded-full animate-spin mb-10"></div>
+                    <h3 class="text-2xl font-black text-pink-600">正在构建深度分析报告...</h3>
+                    <p class="text-slate-400 mt-4 font-medium italic">审计师风险扫描 & 巴菲特决策推演中</p>
+                </div>
+
+                <div id="resultArea" class="hidden animate-fade-in">
+                    <!-- Result will be injected here -->
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "";
+        let fileContent = "";
+        let fileName = "";
+        let currentAnalysisId = "";
+        let allResults = {};
+        let allCharts = {};
+
+        const ANALYSIS_TYPES = [
+            { id: 'business', label: '业务拆解', icon: 'pie-chart' },
+            { id: 'financial', label: '财务与风险', icon: 'bar-chart-3' },
+            { id: 'valuation', label: '估值分析', icon: 'trending-up' },
+            { id: 'market', label: '市场博弈', icon: 'users' },
+            { id: 'decision', label: '巴菲特决策', icon: 'lightbulb' },
+        ];
+
+        // --- 初始化图标 ---
+        lucide.createIcons();
+
+        // --- 渲染导航按钮 ---
+        const navContainer = document.getElementById('navButtons');
+        ANALYSIS_TYPES.forEach(type => {
+            const btn = document.createElement('button');
+            btn.className = `w-full flex items-center gap-4 p-5 rounded-3xl font-black text-sm transition-all text-slate-400 hover:bg-pink-50`;
+            btn.innerHTML = `<i data-lucide="${type.icon}" class="w-5 h-5 text-pink-500"></i> ${type.label}`;
+            btn.onclick = () => runAnalysis(type);
+            btn.id = `nav-${type.id}`;
+            navContainer.appendChild(btn);
+        });
+        lucide.createIcons();
+
+        // --- 文件读取 ---
+        document.getElementById('fileInput').onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            fileName = file.name;
+            document.getElementById('fileNameDisplay').innerText = fileName;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                fileContent = ev.target.result;
+                allResults = {};
+                allCharts = {};
+            };
+            reader.readAsText(file);
+        };
+
+        // --- 图表生成器 ---
+        function createSVGChart(data, index, analysisId) {
+            if (!data || !data.labels || !data.values) return '';
+            
+            const safeValues = data.values.map(v => {
+                const n = parseFloat(String(v).replace(/[^0-9.-]/g, ''));
+                return isNaN(n) ? 0 : n;
+            });
+
+            const width = 600;
+            const height = 320;
+            const padding = 50;
+            const chartWidth = width - padding * 2;
+            const chartHeight = height - padding * 2;
+            const maxVal = Math.max(...safeValues, 0.1) * 1.15;
+            const minVal = Math.min(0, ...safeValues);
+            const range = (maxVal - minVal) || 1;
+
+            const getY = (v) => padding + chartHeight - ((v - minVal) / range) * chartHeight;
+            const getX = (i) => padding + (i * (chartWidth / (data.labels.length - 1 || 1)));
+
+            const chartId = `chart-${analysisId}-${index}`;
+
+            let content = `<rect width="${width}" height="${height}" fill="#ffffff" />`;
+            // Grid
+            [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+                const y = padding + chartHeight * p;
+                content += `<line x1="${padding}" y1="${y}" x2="${width - padding}" y2="${y}" stroke="#fdf2f8" stroke-width="1" />`;
+            });
+
+            if (data.type === 'line') {
+                const points = safeValues.map((v, i) => `${getX(i)},${getY(v)}`).join(' ');
+                content += `<path d="M ${getX(0)} ${getY(minVal)} ${safeValues.map((v, i) => `L ${getX(i)} ${getY(v)}`).join(' ')} L ${getX(data.labels.length-1)} ${getY(minVal)} Z" fill="#fdf2f8" opacity="0.7" />`;
+                content += `<polyline fill="none" stroke="#db2777" stroke-width="4" stroke-linejoin="round" points="${points}" />`;
+            } else {
+                safeValues.forEach((v, i) => {
+                    const x = getX(i) - 20;
+                    const y = v >= 0 ? getY(v) : getY(0);
+                    const h = Math.max(2, Math.abs(getY(v) - getY(0)));
+                    content += `<rect x="${x}" y="${y}" width="40" height="${h}" fill="${i % 2 === 0 ? '#ec4899' : '#f472b6'}" rx="6" />`;
+                });
+            }
+
+            safeValues.forEach((v, i) => {
+                const x = getX(i);
+                const y = getY(v);
+                content += `<circle cx="${x}" cy="${y}" r="5" fill="#be185d" stroke="#ffffff" stroke-width="2" />`;
+                content += `<text x="${x}" y="${height - 15}" text-anchor="middle" font-size="10" fill="#9d174d" font-weight="bold">${data.labels[i]}</text>`;
+                content += `<text x="${x}" y="${y - 15}" text-anchor="middle" font-size="11" fill="#831843" font-weight="bold">${v}</text>`;
+            });
+
+            return `
+                <div class="my-8 p-6 bg-pink-50/20 rounded-3xl border border-pink-100 shadow-sm">
+                    <h4 class="text-sm font-black text-pink-700 mb-6 flex items-center gap-2">
+                        <i data-lucide="activity" class="w-4 h-4 text-pink-500"></i> ${data.title || '数据建模分析'}
+                    </h4>
+                    <div class="bg-white p-4 rounded-2xl flex justify-center shadow-inner overflow-hidden">
+                        <svg id="${chartId}" viewBox="0 0 ${width} ${height}" class="w-full h-auto">${content}</svg>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 核心分析逻辑 ---
+        async function runAnalysis(type) {
+            if (!fileContent) return alert("请先上传资料内容！");
+            
+            currentAnalysisId = type.id;
+            
+            // UI Toggle
+            document.getElementById('placeholder').classList.add('hidden');
+            document.getElementById('resultArea').classList.add('hidden');
+            document.getElementById('loading').classList.remove('hidden');
+
+            // Active Class
+            ANALYSIS_TYPES.forEach(t => {
+                const el = document.getElementById(`nav-${t.id}`);
+                if (t.id === type.id) {
+                    el.classList.add('bg-pink-600', 'text-white', 'shadow-xl', 'shadow-pink-200', 'translate-x-2');
+                    el.classList.remove('text-slate-400');
+                } else {
+                    el.classList.remove('bg-pink-600', 'text-white', 'shadow-xl', 'shadow-pink-200', 'translate-x-2');
+                    el.classList.add('text-slate-400');
+                }
+            });
+
+            const prompts = {
+                business: `请按以下框架深度分析：(1)核心业务：营收金额、利润贡献及构成；(2)第二大业务详情；(3)创新业务亮点；(4)商业模式与护城河。必须输出 <chart_json> 块展示业务营收对比。`,
+                financial: `请分析：(1)最关键3-5个考核指标及过去3年数据；(2)财务健康体检：审计师视角严厉指出风险点。必须输出 <chart_json> 展示趋势。`,
+                valuation: `分析估值：(1)历史估值中枢与方法；(2)横向对比竞争对手差异；(3)当前估值高低合理性判断。必须输出 <chart_json> 对比图。`,
+                market: `总结博弈：(1)近6月分析师共识与目标价；(2)独立非共识观点。必须输出 <chart_json> 预测区间图。`,
+                decision: `巴菲特最终决策：(1)基本面下限；(2)价值价格错配；(3)叙事弹性向上空间。给出一个具体的价格买入/持有区间。必须输出 <chart_json> 评分图。`
+            };
+
+            const systemPrompt = `你是一位顶级粉色系投资分析师。你的回答必须详尽，且必须包含 <chart_json> 块。格式如下：\n<chart_json>\n{"title":"标题","type":"bar","labels":["A","B"],"values":[10,20]}\n</chart_json>\n资料如下：${fileContent}`;
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompts[type.id] }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] }
+                    })
+                });
+
+                const data = await response.json();
+                const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "分析生成失败。";
+                
+                // 解析图表
+                const jsonMatches = [...text.matchAll(/<chart_json>([\s\S]*?)<\/chart_json>/g)];
+                const charts = jsonMatches.map(m => {
+                    try { return JSON.parse(m[1].trim()); } catch(e) { return null; }
+                }).filter(Boolean);
+
+                const cleanText = text.replace(/<chart_json>[\s\S]*?<\/chart_json>/g, '').trim();
+                allResults[type.id] = cleanText;
+                allCharts[type.id] = charts;
+
+                renderResult(type, cleanText, charts);
+            } catch (e) {
+                alert("API 响应错误，请检查网络环境。");
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('placeholder').classList.remove('hidden');
+            }
+        }
+
+        // --- 渲染分析结果 ---
+        function renderResult(type, text, charts) {
+            document.getElementById('loading').classList.add('hidden');
+            const area = document.getElementById('resultArea');
+            area.classList.remove('hidden');
+
+            let html = `
+                <div class="bg-white rounded-[50px] shadow-sm border border-pink-100 overflow-hidden">
+                    <div class="px-10 py-8 bg-pink-50/50 border-b border-pink-100 flex items-center justify-between">
+                        <div class="flex items-center gap-4">
+                            <div class="p-3 bg-pink-600 rounded-2xl text-white">
+                                <i data-lucide="${type.icon}"></i>
+                            </div>
+                            <span class="font-black text-slate-800 text-lg">${type.label} · 核心深度分析</span>
+                        </div>
+                        <div class="flex gap-3">
+                            <button onclick="exportExcel('${type.id}')" class="flex items-center gap-2 px-6 py-3 bg-white border-2 border-pink-100 text-pink-600 rounded-2xl text-xs font-black hover:bg-pink-50 transition-all">
+                                <i data-lucide="table"></i> 导出 Excel 数据表
+                            </button>
+                            <button onclick="exportWord('${type.id}')" class="flex items-center gap-2 px-6 py-3 bg-pink-600 text-white rounded-2xl text-xs font-black hover:bg-pink-700 shadow-xl shadow-pink-200 transition-all">
+                                <i data-lucide="file-text"></i> 导出图文 Word
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-12">
+                        <article class="prose prose-pink max-w-none mb-16 prose-p:leading-loose prose-p:text-slate-600">
+                            ${text.split('\n').map(l => {
+                                if (l.startsWith('###')) return `<h3 class="text-2xl font-black mt-10 mb-6 text-slate-800">${l.replace('###','')}</h3>`;
+                                if (l.startsWith('##')) return `<h2 class="text-3xl font-black mt-14 mb-8 border-b-4 border-pink-100 pb-4 inline-block">${l.replace('##','')}</h2>`;
+                                if (l.startsWith('-')) return `<li class="ml-4 mb-2 marker:text-pink-500">${l.replace('-','')}</li>`;
+                                if (l.trim() === '') return `<div class="h-4"></div>`;
+                                return `<p class="mb-4">${l.replace(/\*\*(.*?)\*\*/g, '<strong class="text-pink-600">$1</strong>')}</p>`;
+                            }).join('')}
+                        </article>
+                        <div id="chartsContainer">
+                            ${charts.map((c, i) => createSVGChart(c, i, type.id)).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+            area.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        // --- 导出 Word (内切 Base64 图片) ---
+        async function exportWord(id) {
+            const charts = allCharts[id] || [];
+            const text = allResults[id];
+            const title = ANALYSIS_TYPES.find(t => t.id === id).label;
+
+            const images = await Promise.all(charts.map((_, i) => {
+                return new Promise(resolve => {
+                    const svg = document.getElementById(`chart-${id}-${i}`);
+                    const serializer = new XMLSerializer();
+                    const source = serializer.serializeToString(svg);
+                    const canvas = document.createElement("canvas");
+                    canvas.width = 1200; canvas.height = 640;
+                    const ctx = canvas.getContext("2d");
+                    const img = new Image();
+                    const svgBlob = new Blob([source], {type: "image/svg+xml;charset=utf-8"});
+                    const url = URL.createObjectURL(svgBlob);
+                    img.onload = () => {
+                        ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,1200,640);
+                        ctx.drawImage(img, 0, 0, 1200, 640);
+                        resolve(canvas.toDataURL("image/png"));
+                    };
+                    img.src = url;
+                });
+            }));
+
+            let html = `
+                <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                <head><meta charset='utf-8'><style>body{font-family:sans-serif;padding:40px;}h1{color:#db2777;}h2{color:#be185d;border-left:8px solid #ec4899;padding-left:15px;background:#fff1f2;}p{text-align:justify;}.img-box{text-align:center;margin:30px 0;}</style></head>
+                <body>
+                    <h1>${title} - 投资研究深度报告</h1>
+                    ${text.split('\n').map(l => `<p>${l}</p>`).join('')}
+                    <h2>数据可视化分析</h2>
+                    ${images.map((src, i) => `<div class='img-box'><img src='${src}' width='500'/><p>分析图表 ${i+1}</p></div>`).join('')}
+                </body></html>
+            `;
+
+            const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `分析报告_${title}.doc`;
+            link.click();
+        }
+
+        // --- 导出可编辑 Excel 数据表 ---
+        function exportExcel(id) {
+            const charts = allCharts[id] || [];
+            if (!charts.length) return alert("暂无图表数据可导出。");
+
+            const wb = XLSX.utils.book_new();
+
+            // 摘要页
+            const summary = [["维度", "分析摘要"]];
+            allResults[id].split('\n').filter(l => l.trim()).forEach(l => summary.push(["研报内容", l]));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), "研报文字摘要");
+
+            // 数据页 (每个图表一个工作表)
+            charts.forEach((c, i) => {
+                const data = [["统计标签", "数值"]];
+                c.labels.forEach((l, idx) => data.push([l, c.values[idx]]));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), `图表数据_${i+1}`);
+            });
+
+            XLSX.writeFile(wb, `投资数据明细_${fileName.split('.')[0]}.xlsx`);
+        }
+    </script>
+</body>
+</html>
